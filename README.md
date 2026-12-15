@@ -2,7 +2,7 @@
 
 An offline, Windows-first desktop LaTeX equation snipper powered by local ONNX math OCR (**Pix2Text MFR 1.5**) and **PySide6 (Qt6)**.
 
-Trigger a global hotkey from anywhere on your desktop, freeze all monitors, drag-select a math equation, and get the LaTeX copied straight to your clipboard with a live offline KaTeX preview and editable output.
+Trigger a global hotkey from anywhere on your desktop, freeze all monitors, drag-select a math equation, and get the LaTeX copied straight to your clipboard with a live offline KaTeX preview and editable output. (Note KaTeX visualiser struggles with _{text} but the lateX is correct.)
 
 ## Features
 
