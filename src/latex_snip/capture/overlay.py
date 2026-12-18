@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PIL import Image
-from PySide6.QtCore import QObject, QPoint, QRect, QRectF, Qt, Signal
+from PySide6.QtCore import QObject, QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QCursor,
@@ -63,11 +63,11 @@ class _ScreenSnipOverlay(QWidget):
         self._screenshot = screenshot
         self._show_hint = show_hint
         self._dragging = False
+        self._completed = False
         self._origin = QPoint()
         self._current = QPoint()
         self._cursor_pos = QPoint(-1, -1)
 
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.CrossCursor)
         self.setGeometry(screen.geometry())
@@ -176,7 +176,7 @@ class _ScreenSnipOverlay(QWidget):
         self.update()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # type: ignore[override]
-        if event.button() != Qt.MouseButton.LeftButton or not self._dragging:
+        if event.button() != Qt.MouseButton.LeftButton or not self._dragging or self._completed:
             return
         self._dragging = False
         self._current = event.position().toPoint()
@@ -185,9 +185,12 @@ class _ScreenSnipOverlay(QWidget):
             self.update()
             return
 
+        self._completed = True
         cropped = crop_high_dpi_pixmap(self._screenshot, sel)
         pil_img = qpixmap_to_pil(cropped)
-        self.region_selected.emit(pil_img)
+        # Defer emission until after mouseReleaseEvent unwinds so tearing down overlays
+        # never happens synchronously inside this widget's own mouse handler.
+        QTimer.singleShot(0, lambda img=pil_img: self.region_selected.emit(img))
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # type: ignore[override]
         if event.key() == Qt.Key.Key_Escape:
@@ -257,8 +260,10 @@ class SnipController(QObject):
         self.cancelled.emit()
 
     def _on_region_selected(self, image: Image.Image) -> None:
-        self._close_all()
+        # Emit first while this process still holds foreground focus from the overlay click,
+        # so the preview popup can activate cleanly before the overlays disappear.
         self.snipped.emit(image)
+        self._close_all()
 
     def _on_cancelled(self) -> None:
         self._close_all()
@@ -269,4 +274,4 @@ class SnipController(QObject):
         self._overlays = []
         for overlay in overlays:
             overlay.hide()
-            overlay.close()
+            overlay.deleteLater()

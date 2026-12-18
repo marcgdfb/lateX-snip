@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
+import sys
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -251,7 +253,6 @@ class SnipPopup(QWidget):
         self.setWindowTitle("lateX-snip")
         self.setWindowFlags(
             Qt.WindowType.Window
-            | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.WindowCloseButtonHint
         )
         self.setMinimumWidth(520)
@@ -484,6 +485,14 @@ class SnipPopup(QWidget):
     def show_and_focus(self) -> None:
         self.show()
         self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        if sys.platform == "win32":
+            # Briefly pulse TOPMOST -> NOTOPMOST so the window surfaces reliably after a snip
+            # while remaining a normal non-persistent window that drops behind when clicked off.
+            hwnd = ctypes.c_void_p(int(self.winId()))
+            swp_flags = 0x0001 | 0x0002 | 0x0040  # SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW
+            user32 = ctypes.windll.user32
+            user32.SetWindowPos(hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, swp_flags)  # HWND_TOPMOST
+            user32.SetWindowPos(hwnd, ctypes.c_void_p(-2), 0, 0, 0, 0, swp_flags)  # HWND_NOTOPMOST
         self.raise_()
         self.activateWindow()
 
