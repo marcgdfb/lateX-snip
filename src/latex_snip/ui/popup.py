@@ -71,45 +71,148 @@ def _build_katex_html(katex_dir_exists: bool) -> str:
   html, body {{
     margin: 0;
     padding: 0;
+    width: 100%;
     height: 100%;
     background: #141923;
     color: #F3F4F6;
     font-family: "Segoe UI", system-ui, sans-serif;
-    overflow: auto;
+    overflow: hidden;
   }}
   #container {{
-    min-height: 100%;
+    width: 100%;
+    height: 100%;
     box-sizing: border-box;
-    padding: 12px 16px;
+    padding: 14px 18px;
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: auto;
+  }}
+  #container.overflow-x {{
+    justify-content: flex-start;
+  }}
+  #container.overflow-y {{
+    align-items: flex-start;
+  }}
+  #scaler {{
+    position: relative;
+    flex-shrink: 0;
   }}
   #math {{
-    font-size: 1.32em;
-    text-align: center;
-    max-width: 100%;
+    display: inline-block;
+    padding: 4px 6px;
+    box-sizing: border-box;
+    font-size: 1.4em;
+    line-height: 1.25;
+    white-space: nowrap;
+    transform-origin: top left;
+  }}
+  #math .katex-display {{
+    margin: 0 !important;
   }}
   .placeholder {{
     color: #7C8798;
-    font-size: 13px;
+    font-size: 13px !important;
     font-style: italic;
+    white-space: normal !important;
   }}
   .katex-error {{
     color: #F87171 !important;
     font-family: Consolas, monospace;
     font-size: 12px;
   }}
+  #container::-webkit-scrollbar {{
+    width: 7px;
+    height: 7px;
+  }}
+  #container::-webkit-scrollbar-track {{
+    background: #141923;
+  }}
+  #container::-webkit-scrollbar-thumb {{
+    background: #2C364A;
+    border-radius: 4px;
+  }}
+  #container::-webkit-scrollbar-thumb:hover {{
+    background: #3F4E6B;
+  }}
+  #container::-webkit-scrollbar-corner {{
+    background: #141923;
+  }}
 </style>
 </head>
 <body>
-  <div id="container"><div id="math" class="placeholder">Snip an equation to preview…</div></div>
+  <div id="container">
+    <div id="scaler">
+      <div id="math" class="placeholder">Snip an equation to preview…</div>
+    </div>
+  </div>
   <script>
+    const MIN_SCALE = 0.55;
+
+    function fitMath() {{
+      const container = document.getElementById("container");
+      const scaler = document.getElementById("scaler");
+      const el = document.getElementById("math");
+      if (!container || !scaler || !el) {{
+        return;
+      }}
+
+      container.style.overflow = "hidden";
+      el.style.position = "static";
+      el.style.transform = "none";
+      scaler.style.width = "auto";
+      scaler.style.height = "auto";
+      scaler.style.overflow = "visible";
+      container.classList.remove("overflow-x", "overflow-y");
+
+      if (el.classList.contains("placeholder")) {{
+        container.style.overflow = "auto";
+        return;
+      }}
+
+      const cs = getComputedStyle(container);
+      const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const availW = Math.max(40, container.clientWidth - padX);
+      const availH = Math.max(40, container.clientHeight - padY);
+
+      const rect = el.getBoundingClientRect();
+      const contentW = Math.max(1, Math.ceil(Math.max(rect.width, el.scrollWidth)));
+      const contentH = Math.max(1, Math.ceil(Math.max(rect.height, el.scrollHeight)));
+
+      let scale = Math.min(1, availW / contentW, availH / contentH);
+      if (scale < MIN_SCALE) {{
+        scale = MIN_SCALE;
+      }}
+
+      const scaledW = Math.ceil(contentW * scale);
+      const scaledH = Math.ceil(contentH * scale);
+
+      if (scale < 0.999) {{
+        el.style.position = "absolute";
+        el.style.top = "0";
+        el.style.left = "0";
+        el.style.transform = "scale(" + scale.toFixed(4) + ")";
+        scaler.style.width = scaledW + "px";
+        scaler.style.height = scaledH + "px";
+        scaler.style.overflow = "hidden";
+      }}
+
+      if (scaledW > availW) {{
+        container.classList.add("overflow-x");
+      }}
+      if (scaledH > availH) {{
+        container.classList.add("overflow-y");
+      }}
+      container.style.overflow = "auto";
+    }}
+
     window.renderLatex = function(tex, placeholder) {{
       const el = document.getElementById("math");
       if (!tex || !tex.trim()) {{
         el.className = "placeholder";
         el.textContent = placeholder || "Snip an equation to preview…";
+        fitMath();
         return;
       }}
       el.className = "";
@@ -128,7 +231,17 @@ def _build_katex_html(katex_dir_exists: bool) -> str:
       }} else {{
         el.textContent = tex;
       }}
+      requestAnimationFrame(fitMath);
+      if (document.fonts && document.fonts.ready) {{
+        document.fonts.ready.then(fitMath);
+      }}
     }};
+
+    const containerEl = document.getElementById("container");
+    if (typeof ResizeObserver !== "undefined" && containerEl) {{
+      new ResizeObserver(fitMath).observe(containerEl);
+    }}
+    window.addEventListener("resize", fitMath);
   </script>
 </body>
 </html>
@@ -255,8 +368,8 @@ class SnipPopup(QWidget):
             Qt.WindowType.Window
             | Qt.WindowType.WindowCloseButtonHint
         )
-        self.setMinimumWidth(520)
-        self.resize(560, 470)
+        self.setMinimumSize(600, 500)
+        self.resize(740, 580)
         self.setStyleSheet(_POPUP_STYLESHEET)
 
         self._preview_timer = QTimer(self)
@@ -313,8 +426,8 @@ class SnipPopup(QWidget):
         img_lbl_hdr.setObjectName("SectionLabel")
         self._thumb_label = QLabel("No snip yet", img_card)
         self._thumb_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._thumb_label.setMinimumHeight(48)
-        self._thumb_label.setMaximumHeight(92)
+        self._thumb_label.setMinimumHeight(52)
+        self._thumb_label.setMaximumHeight(110)
         self._thumb_label.setStyleSheet("color: #6B7280; font-size: 12px;")
         img_layout.addWidget(img_lbl_hdr)
         img_layout.addWidget(self._thumb_label)
@@ -323,6 +436,10 @@ class SnipPopup(QWidget):
         # --- Rendered KaTeX preview card ---
         preview_card = QFrame(self)
         preview_card.setObjectName("Card")
+        preview_card.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding,
+        )
         preview_layout = QVBoxLayout(preview_card)
         preview_layout.setContentsMargins(10, 8, 10, 8)
         preview_layout.setSpacing(4)
@@ -330,15 +447,18 @@ class SnipPopup(QWidget):
         preview_hdr = QLabel("RENDERED PREVIEW (OFFLINE KATEX)", preview_card)
         preview_hdr.setObjectName("SectionLabel")
         self._katex_view = QWebEngineView(preview_card)
-        self._katex_view.setMinimumHeight(96)
-        self._katex_view.setMaximumHeight(135)
+        self._katex_view.setMinimumHeight(190)
+        self._katex_view.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding,
+        )
         self._katex_view.page().setBackgroundColor(QColor("#141923"))
         self._katex_view.loadFinished.connect(self._on_katex_loaded)
         self._load_katex_page()
 
         preview_layout.addWidget(preview_hdr)
-        preview_layout.addWidget(self._katex_view)
-        root.addWidget(preview_card)
+        preview_layout.addWidget(self._katex_view, 1)
+        root.addWidget(preview_card, 1)
 
         # --- Editable LaTeX text box ---
         editor_hdr = QLabel(
@@ -353,8 +473,8 @@ class SnipPopup(QWidget):
         editor_font = QFont("Cascadia Code", 11)
         editor_font.setStyleHint(QFont.StyleHint.Monospace)
         self._editor.setFont(editor_font)
-        self._editor.setMinimumHeight(76)
-        self._editor.setMaximumHeight(120)
+        self._editor.setMinimumHeight(84)
+        self._editor.setMaximumHeight(130)
         self._editor.setPlaceholderText("Recognized LaTeX will appear here…")
         self._editor.textChanged.connect(self._preview_timer.start)
         root.addWidget(self._editor)
@@ -521,12 +641,18 @@ class SnipPopup(QWidget):
         QTimer.singleShot(80, self.snip_again_requested.emit)
 
     def _set_thumbnail(self, pixmap: QPixmap) -> None:
+        max_w = max(480, self.width() - 56)
         scaled = pixmap.scaled(
-            QSize(490, 84),
+            QSize(max_w, 100),
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
         self._thumb_label.setPixmap(scaled)
+
+    def resizeEvent(self, event) -> None:  # type: ignore[override]
+        super().resizeEvent(event)
+        if self._current_pixmap is not None:
+            self._set_thumbnail(self._current_pixmap)
 
     def _set_status(self, text: str, state: str = "busy") -> None:
         self._status_pill.setText(text)
@@ -569,8 +695,8 @@ class SnipPopup(QWidget):
 
     def _on_toggle_history(self, checked: bool) -> None:
         self._history_panel.setVisible(checked)
-        target_height = 610 if checked else 470
-        self.resize(self.width(), target_height)
+        delta = 150 if checked else -150
+        self.resize(self.width(), max(self.minimumHeight(), self.height() + delta))
 
     def _on_history_item_clicked(self, item: QListWidgetItem) -> None:
         idx = int(item.data(Qt.ItemDataRole.UserRole))
