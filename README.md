@@ -61,13 +61,20 @@ lateX-snip/
 │   ├── capture/overlay.py      # Multi-monitor frozen-screen DPI-aware snip overlay
 │   ├── ocr/
 │   │   ├── base.py             # Pluggable OCRBackend interface
-│   │   ├── unimernet_onnx.py   # Pure ONNX Runtime runner + HF model downloader
+│   │   ├── pix2text_onnx.py    # Pure ONNX Runtime runner + HF model downloader
 │   │   └── manager.py          # Background QThread worker & idle auto-unload timer
 │   └── ui/
 │       ├── popup.py            # Preview/editor popup, offline KaTeX view, history
 │       └── settings.py         # Hotkey, format, and idle timeout settings dialog
 └── tests/                      # Unit tests
 ```
+
+## Third-Party Licenses & Acknowledgements
+
+- [**KaTeX**](https://katex.org/) (bundled offline in [assets/katex/](./assets/katex/)) — MIT License, see [assets/katex/LICENSE](./assets/katex/LICENSE).
+- [**Pix2Text MFR 1.5**](https://huggingface.co/breezedeus/pix2text-mfr-1.5) (ONNX math formula recognition model downloaded at runtime from Hugging Face).
+- [**PySide6 / Qt6**](https://doc.qt.io/qtforpython-6/) — LGPL v3 (installed via `uv`, not vendored).
+- [**ONNX Runtime**](https://onnxruntime.ai/) & [**Hugging Face Tokenizers**](https://github.com/huggingface/tokenizers) — MIT / Apache-2.0.
 
 ## License
 
